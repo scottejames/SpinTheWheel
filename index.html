@@ -117,8 +117,11 @@
     flex: 1; min-height: 160px; resize: none; font-family: inherit; font-size: 20px;
     border: 4px solid var(--ink); border-radius: 14px; padding: 10px; color: var(--ink);
   }
-  label.tick { display: flex; gap: 10px; align-items: center; font-size: 17px; cursor: pointer; }
-  label.tick input { width: 24px; height: 24px; accent-color: var(--pink); }
+  label.pick { display: flex; gap: 10px; align-items: center; font-size: 17px; font-weight: 700; }
+  label.pick select {
+    flex: 1; font-family: inherit; font-size: 17px; color: var(--ink); background: #fff;
+    border: 4px solid var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 44px; cursor: pointer;
+  }
   #loadBtn { background: #8bd346; }
   .drawerToggle { position: fixed; top: 14px; left: 14px; z-index: 11; }
   @media (max-aspect-ratio: 1/1) { header { padding-top: 80px; } }
@@ -185,9 +188,15 @@
 
   <aside class="drawer" id="drawer">
     <h2>🎠 Who's riding?</h2>
-    <p>Type one name per line. Put a name in more than once to give that person extra seats (and extra chances!).</p>
-    <textarea id="names" placeholder="Amara&#10;Ben&#10;Chloe&#10;Chloe&#10;Dev"></textarea>
-    <label class="tick"><input type="checkbox" id="removeWinner" checked> Winner gets off after their turn</label>
+    <p>One name per line. Add a number for extra entries: <b>Amara 20</b> gives Amara 20 chances and a bigger seat.</p>
+    <textarea id="names" placeholder="Amara 20&#10;Ben&#10;Chloe 3&#10;Dev x5&#10;Esme"></textarea>
+    <label class="pick">When picked
+      <select id="whenPicked">
+        <option value="use">Use up one entry</option>
+        <option value="off">Get off</option>
+        <option value="none">Do nothing</option>
+      </select>
+    </label>
     <button id="loadBtn">All aboard! 🚀</button>
     <button id="closeDrawer">Close</button>
   </aside>
@@ -227,17 +236,30 @@
 <script>
 /* LOGIC START: pure functions, no DOM (tested in tests/logic.test.mjs) */
 const Logic = (() => {
-  const MAX_NAME = 24;
+  const MAX_NAME = 24, MAX_COUNT = 999;
 
-  function parseNames(text) {
-    return String(text)
-      .split(/\r?\n/)
-      .map(s => s.trim().replace(/\s+/g, " "))
-      .filter(Boolean)
-      .map(s => (s.length > MAX_NAME ? s.slice(0, MAX_NAME) : s));
+  // One line per student. A number at the end gives extra entries: "Amara 20", "Amara x20", "Amara ×20".
+  // A name on several lines adds up; names match whatever their capitals.
+  function parseEntries(text) {
+    const byKey = new Map();
+    for (let line of String(text).split(/\r?\n/)) {
+      line = line.trim().replace(/\s+/g, " ");
+      if (!line) continue;
+      let name = line, count = 1;
+      // "x" needs a space before it (so "Max 3" stays Max); × and * may touch the name.
+      const m = line.match(/^(.*?\S)(?:\s+x\s*|\s*[×*]\s*|\s+)(\d+)$/i);
+      if (m && /\D/.test(m[1])) { name = m[1]; count = Number(m[2]); }
+      if (name.length > MAX_NAME) name = name.slice(0, MAX_NAME);
+      if (count < 1) continue;
+      const key = name.toLowerCase();
+      const e = byKey.get(key);
+      if (e) e.count = Math.min(MAX_COUNT, e.count + count);
+      else byKey.set(key, { name, count: Math.min(MAX_COUNT, count) });
+    }
+    return [...byKey.values()];
   }
 
-  // Uniform random integer in [0, n), using rejection sampling so no index is favoured.
+  // Uniform random integer in [0, n), using rejection sampling so no value is favoured.
   function randomInt(n, randomU32) {
     if (!(n >= 1)) throw new Error("n must be at least 1");
     const limit = Math.floor(0x100000000 / n) * n;
@@ -255,35 +277,80 @@ const Logic = (() => {
     return a;
   }
 
-  // One seat per name (duplicates give extra seats). Animals are dealt from a shuffled
-  // deck so neighbours differ; the deck is reused when there are more names than animals.
-  function buildSeats(names, animals, randomU32) {
+  // One rider per student. Animals are dealt from a shuffled deck so neighbours differ;
+  // the deck is reused when there are more students than animals.
+  function buildRiders(entries, animals, randomU32) {
     const deck = shuffle(animals, randomU32);
-    return names.map((name, i) => ({ name, animal: deck[i % deck.length] }));
+    return entries.map((e, i) => ({ name: e.name, count: e.count, animal: deck[i % deck.length] }));
+  }
+
+  // Saved data from the first version (one seat per line, duplicates repeated) becomes riders with counts.
+  function ridersFromOldSeats(seats) {
+    const byKey = new Map();
+    for (const s of seats || []) {
+      if (!s || !s.name) continue;
+      const key = String(s.name).toLowerCase(), r = byKey.get(key);
+      if (r) r.count++; else byKey.set(key, { name: s.name, count: 1, animal: s.animal });
+    }
+    return [...byKey.values()];
+  }
+
+  // Seat sizes in degrees: in proportion to entries, but never below minDeg so every name stays readable.
+  function seatSizes(counts, minDeg) {
+    const n = counts.length;
+    if (n === 0) return [];
+    const min = Math.min(minDeg, 360 / n);
+    const fixed = new Array(n).fill(false);
+    let sizes;
+    for (;;) {
+      const freeDeg = 360 - fixed.filter(Boolean).length * min;
+      const freeCount = counts.reduce((t, c, i) => t + (fixed[i] ? 0 : c), 0);
+      sizes = counts.map((c, i) => (fixed[i] ? min : (freeDeg * c) / freeCount));
+      const small = sizes.findIndex((s, i) => !fixed[i] && s < min - 1e-9);
+      if (small === -1) return sizes;
+      sizes.forEach((s, i) => { if (!fixed[i] && s < min - 1e-9) fixed[i] = true; });
+    }
+  }
+
+  const starts = sizes => sizes.map((_, i) => sizes.slice(0, i).reduce((t, s) => t + s, 0));
+
+  // Pick a rider with chance in proportion to their entries (fair: one draw over every entry).
+  function pickWeighted(counts, randomU32) {
+    const total = counts.reduce((t, c) => t + c, 0);
+    let r = randomInt(total, randomU32);
+    for (let i = 0; i < counts.length; i++) { if (r < counts[i]) return i; r -= counts[i]; }
+    return counts.length - 1;
   }
 
   const mod = (a, m) => { const r = ((a % m) + m) % m; return r > m - 1e-9 ? 0 : r; };   // floating-point: treat "almost a full turn" as none
 
   // Which seat is under the pointer (at the top) when the rotor is turned `rotation` degrees clockwise.
-  function seatAtPointer(rotation, n) {
-    const seg = 360 / n;
-    return Math.min(n - 1, Math.floor(mod(-rotation, 360) / seg));
+  function seatAtPointer(rotation, sizes) {
+    const a = mod(-rotation, 360);
+    let start = 0;
+    for (let i = 0; i < sizes.length; i++) { start += sizes[i]; if (a < start) return i; }
+    return sizes.length - 1;
   }
 
   // Final rotation (> current) that stops seat `index` under the pointer after `turns` extra full turns.
   // `offset` in [-0.5, 0.5] moves the stop point within the seat (kept away from the edges).
-  function targetRotation(current, index, n, turns, offset) {
-    const seg = 360 / n;
+  function targetRotation(current, index, sizes, turns, offset) {
     const o = Math.max(-0.35, Math.min(0.35, offset));
-    const wanted = -((index + 0.5 + o) * seg);
+    const wanted = -(starts(sizes)[index] + sizes[index] * (0.5 + o));
     return current + turns * 360 + mod(wanted - current, 360);
   }
 
-  function removeSeat(seats, index) {
-    return seats.filter((_, i) => i !== index);
+  // What happens to the riders after `index` is picked. mode: "off" | "use" | "none".
+  function afterPick(riders, index, mode) {
+    if (mode === "off") return riders.filter((_, i) => i !== index);
+    if (mode === "use") return riders
+      .map((r, i) => (i === index ? { ...r, count: r.count - 1 } : r))
+      .filter(r => r.count > 0);
+    return riders.slice();
   }
 
-  return { parseNames, randomInt, shuffle, buildSeats, seatAtPointer, targetRotation, removeSeat, MAX_NAME };
+  return { parseEntries, randomInt, shuffle, buildRiders, ridersFromOldSeats, seatSizes, starts,
+    pickWeighted, seatAtPointer, targetRotation, afterPick, MAX_NAME, MAX_COUNT };
 })();
 /* LOGIC END */
 
@@ -298,7 +365,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem("roundabout." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("roundabout." + k, JSON.stringify(v)); } catch {} }
 };
-let seats = store.get("seats", []);
+// riders: [{ name, count, animal }]. Older saves kept one seat per line under "seats": convert them once.
+let riders = store.get("riders", null) ?? Logic.ridersFromOldSeats(store.get("seats", []));
+let whenPicked = store.get("whenPicked", null) ?? (store.get("removeWinner", true) ? "use" : "none");
 let rotation = store.get("rotation", 0);
 let spinning = false;
 let muted = store.get("muted", false);
@@ -306,7 +375,9 @@ let muted = store.get("muted", false);
 const $ = id => document.getElementById(id);
 const namesBox = $("names"), rotor = $("rotor");
 namesBox.value = store.get("names", "");
-$("removeWinner").checked = store.get("removeWinner", true);
+$("whenPicked").value = whenPicked;
+const MIN_SEAT = 9;                                          // degrees: the smallest a seat is drawn
+const sizes = () => Logic.seatSizes(riders.map(r => r.count), MIN_SEAT);
 
 /* ---------- drawing ---------- */
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -320,41 +391,55 @@ const pt = (deg, r) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * M
 
 function drawWheel() {
   rotor.innerHTML = "";
-  const n = seats.length;
+  const n = riders.length;
   el("circle", { r: 236, fill: "#fff", stroke: "#2b2140", "stroke-width": 8 }, rotor);
   if (n === 0) { el("circle", { r: 222, fill: "#e8e0d0" }, rotor); setRotation(rotation); return; }
-  const seg = 360 / n;
-  const R = 222;
-  seats.forEach((seat, i) => {
+  const R = 222, sz = sizes(), st = Logic.starts(sz), badges = [];
+  riders.forEach((rider, i) => {
     let ci = i % COLOURS.length;
     if (i === n - 1 && n > 1 && ci === 0) ci = 2;           // last wedge never matches the first
     const fill = COLOURS[ci];
     if (n === 1) el("circle", { r: R, fill }, rotor);
     else {
-      const [x1, y1] = pt(i * seg, R), [x2, y2] = pt((i + 1) * seg, R);
-      el("path", { d: `M0 0 L${x1} ${y1} A${R} ${R} 0 ${seg > 180 ? 1 : 0} 1 ${x2} ${y2} Z`, fill }, rotor);
+      const [x1, y1] = pt(st[i], R), [x2, y2] = pt(st[i] + sz[i], R);
+      el("path", { d: `M0 0 L${x1} ${y1} A${R} ${R} 0 ${sz[i] > 180 ? 1 : 0} 1 ${x2} ${y2} Z`, fill }, rotor);
     }
-    const mid = (i + 0.5) * seg;
+    const mid = st[i] + sz[i] / 2;
+    const seatArc = r => 2 * Math.PI * r * Math.min(sz[i], 180) / 360;
+    const emojiSize = Math.max(14, Math.min(58, seatArc(196) * 0.62));
+    const rE = 216 - emojiSize / 2;                          // emoji sits just inside the rim
     // Names on the left half (as the roundabout is standing now) are flipped so they never read upside down.
     const flip = (((mid + rotation) % 360) + 360) % 360 > 180;
-    const s = flip ? -1 : 1;                                               // which way is "outward" along local x
+    const s = flip ? -1 : 1;                                 // which way is "outward" along local x
     const g = el("g", { transform: `rotate(${mid}) rotate(${flip ? 90 : -90})` }, rotor);
-    const outerArc = 2 * Math.PI * 196 / n, innerArc = 2 * Math.PI * 115 / n;
-    const emojiSize = Math.max(14, Math.min(44, outerArc * 0.62));
-    const a = el("text", { x: s * 196, y: 0, "font-size": emojiSize, "text-anchor": "middle",
-      "dominant-baseline": "central", transform: `rotate(${s * 90} ${s * 196} 0)` }, g);
-    a.textContent = seat.animal;
-    let fs = Math.max(10, Math.min(28, innerArc * 0.62));
-    const room = 196 - emojiSize / 2 - 6 - 54;
-    fs = Math.max(8, Math.min(fs, room / (0.6 * seat.name.length)));
-    const t = el("text", { x: s * (196 - emojiSize / 2 - 6), y: 0, "font-size": fs, "text-anchor": flip ? "start" : "end",
+    const a = el("text", { x: s * rE, y: 0, "font-size": emojiSize, "text-anchor": "middle",
+      "dominant-baseline": "central", transform: `rotate(${s * 90} ${s * rE} 0)` }, g);
+    a.textContent = rider.animal;
+    const nameEnd = rE - emojiSize / 2 - 6;
+    // Wide seats get a "×20" badge on the animal; on narrow ones the count follows the name in yellow.
+    const bigBadge = rider.count > 1 && sz[i] >= 20;
+    const inline = rider.count > 1 && !bigBadge ? " ×" + rider.count : "";
+    let fs = Math.max(10, Math.min(30, seatArc(115) * 0.62));
+    fs = Math.max(8, Math.min(fs, (nameEnd - 54) / (0.6 * (rider.name.length + inline.length))));
+    const t = el("text", { x: s * nameEnd, y: 0, "font-size": fs, "text-anchor": flip ? "start" : "end",
       "dominant-baseline": "central", "font-weight": 700, fill: "#fff", stroke: "#2b2140",
       "stroke-width": Math.max(2, fs / 5), "paint-order": "stroke", "font-family": "inherit" }, g);
-    t.textContent = seat.name;
+    t.appendChild(document.createTextNode(rider.name));
+    if (inline) { const c = el("tspan", { fill: "#ffd23f" }, t); c.textContent = inline; }
+    if (bigBadge) badges.push({ label: "×" + rider.count, mid, rE, emojiSize });
   });
-  if (n > 1) for (let i = 0; i < n; i++) {                   // metal handrails between seats
-    const [x, y] = pt(i * seg, R), [hx, hy] = pt(i * seg, 50);
+  if (n > 1) st.forEach(deg => {                             // metal handrails between seats
+    const [x, y] = pt(deg, R), [hx, hy] = pt(deg, 50);
     el("line", { x1: hx, y1: hy, x2: x, y2: y, stroke: "#2b2140", "stroke-width": n > 40 ? 3 : 6, "stroke-linecap": "round" }, rotor);
+  });
+  for (const { label, mid, rE, emojiSize } of badges) {      // drawn last so nothing covers them, upright on screen
+    const fb = Math.max(12, Math.min(22, emojiSize * 0.42));
+    const w = fb * (0.62 * label.length + 0.7), h = fb * 1.4;
+    const b = el("g", { transform: `rotate(${mid}) translate(${emojiSize * 0.45} ${-rE + emojiSize * 0.3}) rotate(${-(mid + rotation)})` }, rotor);
+    el("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: h / 2, fill: "#ffd23f", stroke: "#2b2140", "stroke-width": Math.max(2, fb / 6) }, b);
+    const bt = el("text", { "font-size": fb, "text-anchor": "middle", "dominant-baseline": "central",
+      "font-weight": 800, fill: "#2b2140", "font-family": "inherit" }, b);
+    bt.textContent = label;
   }
   for (let i = 0; i < 24; i++) {                              // bolts round the rim
     const [x, y] = pt(i * 15, 229);
@@ -367,17 +452,17 @@ function setRotation(deg) { rotor.setAttribute("transform", `rotate(${deg})`); }
 
 function refresh() {
   drawWheel();
-  const n = seats.length;
-  $("count").textContent = n === 1 ? "1 rider" : `${n} riders`;
+  const n = riders.length, entries = riders.reduce((t, r) => t + r.count, 0);
+  $("count").textContent = (n === 1 ? "1 rider" : `${n} riders`) + (entries > n ? ` · ${entries} entries` : "");
   $("spinBtn").disabled = n === 0 || spinning;
-  const listed = Logic.parseNames(namesBox.value).length;
+  const listed = Logic.parseEntries(namesBox.value).length;
   const msg = $("emptyMsg");
   if (n === 0) {
     msg.innerHTML = listed ? "Everyone's had a turn! 🎉<br>Press “Everyone back on”" : "Tap ✏️ Names to add your class";
     msg.classList.add("show");
   } else msg.classList.remove("show");
   $("resetBtn").disabled = !listed || spinning;
-  store.set("seats", seats);
+  store.set("riders", riders);
 }
 
 /* ---------- music (all made in the browser, nothing downloaded) ---------- */
@@ -468,17 +553,17 @@ const Music = (() => {
 const easeOut = p => 1 - Math.pow(1 - p, 4);
 
 function spin() {
-  if (spinning || seats.length === 0) return;
+  if (spinning || riders.length === 0) return;
   spinning = true; refresh();
   Music.start();
-  const n = seats.length;
-  const winner = Logic.randomInt(n, randomU32);
+  const n = riders.length, sz = sizes();
+  const winner = Logic.pickWeighted(riders.map(r => r.count), randomU32);
   const turns = 5 + Logic.randomInt(3, randomU32);
   const offset = Logic.randomInt(1000, randomU32) / 1000 - 0.5;
-  const from = rotation, to = Logic.targetRotation(from, winner, n, turns, offset);
+  const from = rotation, to = Logic.targetRotation(from, winner, sz, turns, offset);
   const duration = 6500 + Logic.randomInt(1500, randomU32);
   const t0 = performance.now();
-  let lastSeat = Logic.seatAtPointer(from, n), lastTick = 0;
+  let lastSeat = Logic.seatAtPointer(from, sz), lastTick = 0;
   const pointer = $("pointer");
 
   function frame(now) {
@@ -486,7 +571,7 @@ function spin() {
     rotation = from + (to - from) * easeOut(p);
     setRotation(rotation);
     if (!muted) Music.pump(Math.pow(1 - p, 2));
-    const s = Logic.seatAtPointer(rotation, n);
+    const s = Logic.seatAtPointer(rotation, sz);
     if (s !== lastSeat && n > 1) {
       lastSeat = s;
       if (now - lastTick > 45) {
@@ -510,7 +595,7 @@ function spin() {
 let pendingWinner = null;
 function celebrate(index) {
   pendingWinner = index;
-  const seat = seats[index];
+  const seat = riders[index];
   if (!muted) Music.fanfare();
   $("banner").textContent = "🎉 " + CHEERS[Logic.randomInt(CHEERS.length, randomU32)] + " 🎉";
   const animal = $("winAnimal");
@@ -547,7 +632,7 @@ function closeParty() {
   if (pendingWinner === null) return;
   $("party").classList.remove("show");
   Confetti.stop();
-  if ($("removeWinner").checked) seats = Logic.removeSeat(seats, pendingWinner);
+  riders = Logic.afterPick(riders, pendingWinner, whenPicked);
   pendingWinner = null;
   spinning = false;
   refresh();
@@ -593,9 +678,8 @@ const Confetti = (() => {
 
 /* ---------- controls ---------- */
 function loadNames() {
-  const names = Logic.parseNames(namesBox.value);
   store.set("names", namesBox.value);
-  seats = Logic.buildSeats(names, ANIMALS, randomU32);
+  riders = Logic.buildRiders(Logic.parseEntries(namesBox.value), ANIMALS, randomU32);
   refresh();
 }
 
@@ -607,7 +691,7 @@ $("closeDrawer").onclick = () => $("drawer").classList.remove("open");
 $("closeParty").onclick = closeParty;
 $("party").onclick = e => { if (e.target === $("party")) closeParty(); };
 namesBox.oninput = () => store.set("names", namesBox.value);
-$("removeWinner").onchange = e => store.set("removeWinner", e.target.checked);
+$("whenPicked").onchange = e => { whenPicked = e.target.value; store.set("whenPicked", whenPicked); };
 function showMute() { $("muteBtn").textContent = muted ? "🔇" : "🔊"; }
 $("muteBtn").onclick = () => { muted = !muted; store.set("muted", muted); Music.init(); Music.setMuted(muted); showMute(); };
 $("fullBtn").onclick = () => {
@@ -620,7 +704,7 @@ document.addEventListener("keydown", e => {
 });
 
 showMute();
-if (seats.length === 0 && Logic.parseNames(namesBox.value).length === 0) $("drawer").classList.add("open");
+if (riders.length === 0 && Logic.parseEntries(namesBox.value).length === 0) $("drawer").classList.add("open");
 refresh();
 </script>
 </body>

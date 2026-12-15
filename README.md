@@ -6,10 +6,14 @@ A classroom picker. Students ride animals on a cartoon roundabout; it spins to f
 
 1. Open `index.html` in a browser (Chrome or Edge work best). No internet needed.
 2. Click **✏️ Names**, type one name per line, then **All aboard!**
-   Put a name in more than once to give that student extra seats, and extra chances.
-3. Press **SPIN!** (or the space bar).
+   Add a number after a name for extra entries: `Amara 20` (or `Amara x20`) gives Amara 20 chances. A name on several lines adds up.
+   Each student has one seat: the more entries, the bigger the seat, with a ×20 badge.
+3. Press **SPIN!** (or the space bar). The chance of being picked matches the entries exactly.
 4. Close the celebration with **Back to the roundabout**, Esc or Enter.
-   With **Winner gets off after their turn** ticked (the default), only the seat that won comes off; any other seats with the same name stay on.
+   **When picked** (in the Names panel) decides what happens next:
+   - **Use up one entry** (default): the seat shrinks and ×20 becomes ×19; someone on ×1 leaves.
+   - **Get off**: the student leaves, whatever their entries.
+   - **Do nothing**: nobody changes.
 5. **Everyone back on** reloads the whole list. 🔊 turns the music on or off; ⛶ goes full screen.
 
 The list, the riders still on, and the settings are saved in the browser, so they're still there next lesson (on the same computer and browser).
@@ -17,7 +21,7 @@ The list, the riders still on, and the settings are saved in the browser, so the
 ## How it works
 
 - Everything is in `index.html`: no build step, files or downloads. The music is an original tune played by the browser's Web Audio, so there are no sound files.
-- The winner is picked first with a fair random draw (`crypto.getRandomValues`), and the roundabout animation is worked out to stop on that seat.
+- The winner is picked first with a fair random draw over every entry (`crypto.getRandomValues`), and the roundabout animation is worked out to stop inside that seat. Seats are drawn in proportion to entries, with a minimum size so every name stays readable.
 - The pick and seat logic sits between `LOGIC START` and `LOGIC END` in `index.html`, and is tested by `tests/logic.test.mjs`:
 
 ```
