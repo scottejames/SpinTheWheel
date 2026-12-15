@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who's on the Roundabout?</title>
+<meta name="claude:search" content="A cartoon classroom name picker. Type in a list of students, each rides an animal on a spinning playground roundabout with fairground music, and it stops on one student who is celebrated with confetti and a fanfare. Like a random name wheel or spinner for teachers.">
+<style>
+  :root {
+    --ink: #2b2140;
+    --sky1: #7fd3ff;
+    --sky2: #c9f0ff;
+    --grass1: #7ed957;
+    --grass2: #4fb83a;
+    --yellow: #ffd23f;
+    --pink: #ff6fa5;
+    --font: "Fredoka", "Baloo 2", "Arial Rounded MT Bold", "Comic Sans MS", "Chalkboard SE", "Comic Neue", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: var(--font);
+    color: var(--ink);
+    background: linear-gradient(var(--sky1), var(--sky2) 62%, var(--grass1) 62%, var(--grass2));
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ---------- scenery ---------- */
+  .sun {
+    position: fixed; top: 4vh; right: 6vw; width: 14vmin; height: 14vmin;
+    background: radial-gradient(circle, #fff6a8 0 55%, #ffd23f 56%);
+    border: 5px solid var(--ink); border-radius: 50%;
+    box-shadow: 0 0 0 14px rgba(255, 230, 90, .35);
+    animation: sunspin 30s linear infinite;
+  }
+  .sun::after { /* smile */
+    content: ""; position: absolute; left: 28%; top: 45%; width: 44%; height: 22%;
+    border: 4px solid var(--ink); border-top: none; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  }
+  @keyframes sunspin { 50% { transform: rotate(8deg) scale(1.05); } }
+  .cloud {
+    position: fixed; height: 8vmin; width: 22vmin; background: #fff;
+    border: 5px solid var(--ink); border-radius: 8vmin;
+    animation: drift linear infinite;
+  }
+  .cloud::before, .cloud::after {
+    content: ""; position: absolute; background: #fff; border: 5px solid var(--ink); border-bottom: none;
+    border-radius: 50% 50% 0 0;
+  }
+  .cloud::before { width: 9vmin; height: 7vmin; left: 3vmin; top: -5vmin; }
+  .cloud::after  { width: 11vmin; height: 9vmin; left: 9vmin; top: -7vmin; }
+  .c1 { top: 16vh;  animation-duration: 70s; animation-delay: -20s; }
+  .c2 { top: 34vh; animation-duration: 95s; animation-delay: -60s; transform: scale(.7); }
+  @keyframes drift { from { left: -30vmin; } to { left: 110vw; } }
+
+  /* ---------- layout ---------- */
+  header {
+    position: relative; text-align: center; padding-top: 2vh; z-index: 2;
+  }
+  h1 {
+    margin: 0; font-size: clamp(28px, 6vmin, 64px); letter-spacing: 1px;
+    color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill;
+    text-shadow: 0 6px 0 var(--ink);
+    animation: wobble 3s ease-in-out infinite;
+  }
+  @keyframes wobble { 50% { transform: rotate(-2deg) scale(1.03); } }
+
+  main {
+    position: relative; z-index: 2; margin-top: -1vh;
+    display: flex; flex-direction: column; align-items: center; gap: 2vh;
+  }
+  .stage { position: relative; width: min(70vmin, 92vw); aspect-ratio: 1; margin-top: 5vmin; }
+  #wheel { width: 100%; height: 100%; overflow: visible; }
+  #rotor { will-change: transform; }
+
+  .pointer {
+    position: absolute; left: 50%; top: -5%; width: 12%; transform: translateX(-50%);
+    transform-origin: 50% 20%; z-index: 3; filter: drop-shadow(0 4px 0 rgba(0,0,0,.25));
+  }
+  .pointer.flick { animation: flick .12s ease-out; }
+  @keyframes flick { 40% { transform: translateX(-50%) rotate(-14deg); } }
+
+  .controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  button {
+    font-family: inherit; color: var(--ink); cursor: pointer;
+    border: 4px solid var(--ink); border-radius: 18px; background: #fff;
+    box-shadow: 0 6px 0 var(--ink); padding: 8px 16px; font-size: 20px; font-weight: 700;
+    transition: transform .08s, box-shadow .08s;
+  }
+  button:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
+  button:disabled { opacity: .6; filter: grayscale(1); cursor: not-allowed; }
+  #spinBtn {
+    font-size: clamp(26px, 5vmin, 48px); padding: 10px 46px; background: var(--yellow);
+    border-radius: 999px;
+  }
+  #spinBtn:not(:disabled) { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.06); } }
+  .round { width: 58px; height: 58px; padding: 0; font-size: 26px; border-radius: 50%; }
+  .count {
+    background: #fff; border: 4px solid var(--ink); border-radius: 999px; padding: 6px 16px;
+    font-size: 18px; font-weight: 700;
+  }
+
+  /* ---------- names drawer ---------- */
+  .drawer {
+    position: fixed; top: 0; left: 0; height: 100%; width: min(380px, 92vw); z-index: 12;
+    background: #fff8e1; border-right: 5px solid var(--ink);
+    padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    transform: translateX(-105%); transition: transform .35s cubic-bezier(.3,1.4,.5,1);
+    user-select: text;
+  }
+  .drawer.open { transform: none; }
+  .drawer h2 { margin: 0; font-size: 28px; }
+  .drawer p { margin: 0; font-size: 16px; line-height: 1.35; }
+  textarea {
+    flex: 1; min-height: 160px; resize: none; font-family: inherit; font-size: 20px;
+    border: 4px solid var(--ink); border-radius: 14px; padding: 10px; color: var(--ink);
+  }
+  label.tick { display: flex; gap: 10px; align-items: center; font-size: 17px; cursor: pointer; }
+  label.tick input { width: 24px; height: 24px; accent-color: var(--pink); }
+  #loadBtn { background: #8bd346; }
+  .drawerToggle { position: fixed; top: 14px; left: 14px; z-index: 11; }
+  @media (max-aspect-ratio: 1/1) { header { padding-top: 80px; } }
+  .topRight { position: fixed; top: 14px; right: 14px; z-index: 11; display: flex; gap: 10px; }
+
+  /* ---------- empty message ---------- */
+  .emptyMsg {
+    position: absolute; inset: 22%; display: none; align-items: center; justify-content: center; text-align: center;
+    font-size: clamp(18px, 3.4vmin, 30px); font-weight: 700; background: #fff; border: 5px solid var(--ink);
+    border-radius: 50%; padding: 8%; z-index: 2;
+  }
+  .emptyMsg.show { display: flex; }
+
+  /* ---------- celebration ---------- */
+  .party {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    background: radial-gradient(circle, rgba(255,240,150,.92), rgba(255,111,165,.9));
+    align-items: center; justify-content: center; flex-direction: column; gap: 2vh;
+  }
+  .party.show { display: flex; }
+  .rays {
+    position: absolute; width: 160vmax; height: 160vmax; left: 50%; top: 50%;
+    margin: -80vmax 0 0 -80vmax; opacity: .35;
+    background: repeating-conic-gradient(#fff 0 10deg, transparent 10deg 20deg);
+    animation: rays 18s linear infinite; pointer-events: none;
+  }
+  @keyframes rays { to { transform: rotate(360deg); } }
+  .winAnimal {
+    position: relative; font-size: clamp(110px, 30vmin, 280px); line-height: 1;
+    filter: drop-shadow(0 10px 0 rgba(0,0,0,.2));
+  }
+  .winAnimal.dance { animation: dance .7s ease-in-out infinite alternate; }
+  @keyframes dance {
+    from { transform: rotate(-10deg) translateY(0); }
+    to   { transform: rotate(10deg) translateY(-4vmin); }
+  }
+  .banner {
+    position: relative; background: var(--yellow); border: 5px solid var(--ink); border-radius: 18px;
+    padding: 8px 34px; font-size: clamp(26px, 6vmin, 60px); font-weight: 800;
+    box-shadow: 0 8px 0 var(--ink); transform: rotate(-3deg);
+  }
+  .winName {
+    position: relative; font-size: clamp(48px, 13vmin, 150px); font-weight: 800; color: #fff;
+    -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--ink);
+    text-align: center; max-width: 94vw; overflow-wrap: anywhere;
+  }
+  .winName span { display: inline-block; animation: pop .5s cubic-bezier(.3,1.8,.5,1) both; }
+  @keyframes pop { from { transform: scale(0) rotate(-30deg); opacity: 0; } }
+  .party .closeBtn { position: relative; font-size: 24px; background: #fff; }
+  #confetti { position: fixed; inset: 0; z-index: 21; pointer-events: none; }
+  .hide { visibility: hidden; }
+</style>
+</head>
+<body>
+  <div class="sun"></div>
+  <div class="cloud c1"></div>
+  <div class="cloud c2"></div>
+
+  <button class="drawerToggle" id="drawerToggle" title="Edit the names">✏️ Names</button>
+  <div class="topRight">
+    <button class="round" id="muteBtn" title="Music on/off">🔊</button>
+    <button class="round" id="fullBtn" title="Full screen">⛶</button>
+  </div>
+
+  <aside class="drawer" id="drawer">
+    <h2>🎠 Who's riding?</h2>
+    <p>Type one name per line. Put a name in more than once to give that person extra seats (and extra chances!).</p>
+    <textarea id="names" placeholder="Amara&#10;Ben&#10;Chloe&#10;Chloe&#10;Dev"></textarea>
+    <label class="tick"><input type="checkbox" id="removeWinner" checked> Winner gets off after their turn</label>
+    <button id="loadBtn">All aboard! 🚀</button>
+    <button id="closeDrawer">Close</button>
+  </aside>
+
+  <header><h1>Who's on the Roundabout?</h1></header>
+
+  <main>
+    <div class="stage">
+      <svg class="pointer" id="pointer" viewBox="0 0 60 80" aria-hidden="true">
+        <path d="M30 76 L6 26 A26 26 0 1 1 54 26 Z" fill="#ff5a5f" stroke="#2b2140" stroke-width="5" stroke-linejoin="round"/>
+        <circle cx="30" cy="26" r="9" fill="#fff" stroke="#2b2140" stroke-width="4"/>
+      </svg>
+      <svg id="wheel" viewBox="-260 -260 520 520" role="img" aria-label="Roundabout of animals">
+        <circle r="250" fill="#2b2140" opacity=".18" cy="14"/>
+        <g id="rotor"></g>
+        <circle r="46" fill="#ffd23f" stroke="#2b2140" stroke-width="7"/>
+        <circle r="22" fill="#ff6fa5" stroke="#2b2140" stroke-width="5"/>
+      </svg>
+      <div class="emptyMsg" id="emptyMsg"></div>
+    </div>
+    <div class="controls">
+      <span class="count" id="count">0 riders</span>
+      <button id="spinBtn">SPIN!</button>
+      <button id="resetBtn" title="Put everyone from the list back on">Everyone back on ↺</button>
+    </div>
+  </main>
+
+  <div class="party" id="party">
+    <div class="rays"></div>
+    <div class="banner" id="banner">Well done!</div>
+    <div class="winAnimal" id="winAnimal">🦁</div>
+    <div class="winName" id="winName"></div>
+    <button class="closeBtn" id="closeParty">Back to the roundabout 🎠</button>
+  </div>
+  <canvas id="confetti"></canvas>
+
+<script>
+/* LOGIC START: pure functions, no DOM (tested in tests/logic.test.mjs) */
+const Logic = (() => {
+  const MAX_NAME = 24;
+
+  function parseNames(text) {
+    return String(text)
+      .split(/\r?\n/)
+      .map(s => s.trim().replace(/\s+/g, " "))
+      .filter(Boolean)
+      .map(s => (s.length > MAX_NAME ? s.slice(0, MAX_NAME) : s));
+  }
+
+  // Uniform random integer in [0, n), using rejection sampling so no index is favoured.
+  function randomInt(n, randomU32) {
+    if (!(n >= 1)) throw new Error("n must be at least 1");
+    const limit = Math.floor(0x100000000 / n) * n;
+    let x;
+    do { x = randomU32(); } while (x >= limit);
+    return x % n;
+  }
+
+  function shuffle(list, randomU32) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1, randomU32);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // One seat per name (duplicates give extra seats). Animals are dealt from a shuffled
+  // deck so neighbours differ; the deck is reused when there are more names than animals.
+  function buildSeats(names, animals, randomU32) {
+    const deck = shuffle(animals, randomU32);
+    return names.map((name, i) => ({ name, animal: deck[i % deck.length] }));
+  }
+
+  const mod = (a, m) => { const r = ((a % m) + m) % m; return r > m - 1e-9 ? 0 : r; };   // floating-point: treat "almost a full turn" as none
+
+  // Which seat is under the pointer (at the top) when the rotor is turned `rotation` degrees clockwise.
+  function seatAtPointer(rotation, n) {
+    const seg = 360 / n;
+    return Math.min(n - 1, Math.floor(mod(-rotation, 360) / seg));
+  }
+
+  // Final rotation (> current) that stops seat `index` under the pointer after `turns` extra full turns.
+  // `offset` in [-0.5, 0.5] moves the stop point within the seat (kept away from the edges).
+  function targetRotation(current, index, n, turns, offset) {
+    const seg = 360 / n;
+    const o = Math.max(-0.35, Math.min(0.35, offset));
+    const wanted = -((index + 0.5 + o) * seg);
+    return current + turns * 360 + mod(wanted - current, 360);
+  }
+
+  function removeSeat(seats, index) {
+    return seats.filter((_, i) => i !== index);
+  }
+
+  return { parseNames, randomInt, shuffle, buildSeats, seatAtPointer, targetRotation, removeSeat, MAX_NAME };
+})();
+/* LOGIC END */
+
+const ANIMALS = ["🦁","🐯","🐻","🐼","🐨","🐸","🐵","🦊","🐰","🐶","🐱","🐷","🐮","🐔","🐧","🦄",
+  "🐙","🦒","🐘","🦓","🦔","🐢","🦖","🐬","🦉","🦩","🐝","🦋","🐞","🦘","🐊","🦦"];
+const COLOURS = ["#ff5a5f","#ffb400","#3ec1d3","#8bd346","#a16eff","#ff8fb1","#ff7f11"];
+const CHEERS = ["Well done!","Superstar!","Hooray!","Amazing!","Brilliant!","Fantastic!","You did it!"];
+const randomU32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+
+/* ---------- state ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("roundabout." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("roundabout." + k, JSON.stringify(v)); } catch {} }
+};
+let seats = store.get("seats", []);
+let rotation = store.get("rotation", 0);
+let spinning = false;
+let muted = store.get("muted", false);
+
+const $ = id => document.getElementById(id);
+const namesBox = $("names"), rotor = $("rotor");
+namesBox.value = store.get("names", "");
+$("removeWinner").checked = store.get("removeWinner", true);
+
+/* ---------- drawing ---------- */
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const pt = (deg, r) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * Math.PI / 180)];
+
+function drawWheel() {
+  rotor.innerHTML = "";
+  const n = seats.length;
+  el("circle", { r: 236, fill: "#fff", stroke: "#2b2140", "stroke-width": 8 }, rotor);
+  if (n === 0) { el("circle", { r: 222, fill: "#e8e0d0" }, rotor); setRotation(rotation); return; }
+  const seg = 360 / n;
+  const R = 222;
+  seats.forEach((seat, i) => {
+    let ci = i % COLOURS.length;
+    if (i === n - 1 && n > 1 && ci === 0) ci = 2;           // last wedge never matches the first
+    const fill = COLOURS[ci];
+    if (n === 1) el("circle", { r: R, fill }, rotor);
+    else {
+      const [x1, y1] = pt(i * seg, R), [x2, y2] = pt((i + 1) * seg, R);
+      el("path", { d: `M0 0 L${x1} ${y1} A${R} ${R} 0 ${seg > 180 ? 1 : 0} 1 ${x2} ${y2} Z`, fill }, rotor);
+    }
+    const mid = (i + 0.5) * seg;
+    // Names on the left half (as the roundabout is standing now) are flipped so they never read upside down.
+    const flip = (((mid + rotation) % 360) + 360) % 360 > 180;
+    const s = flip ? -1 : 1;                                               // which way is "outward" along local x
+    const g = el("g", { transform: `rotate(${mid}) rotate(${flip ? 90 : -90})` }, rotor);
+    const outerArc = 2 * Math.PI * 196 / n, innerArc = 2 * Math.PI * 115 / n;
+    const emojiSize = Math.max(14, Math.min(44, outerArc * 0.62));
+    const a = el("text", { x: s * 196, y: 0, "font-size": emojiSize, "text-anchor": "middle",
+      "dominant-baseline": "central", transform: `rotate(${s * 90} ${s * 196} 0)` }, g);
+    a.textContent = seat.animal;
+    let fs = Math.max(10, Math.min(28, innerArc * 0.62));
+    const room = 196 - emojiSize / 2 - 6 - 54;
+    fs = Math.max(8, Math.min(fs, room / (0.6 * seat.name.length)));
+    const t = el("text", { x: s * (196 - emojiSize / 2 - 6), y: 0, "font-size": fs, "text-anchor": flip ? "start" : "end",
+      "dominant-baseline": "central", "font-weight": 700, fill: "#fff", stroke: "#2b2140",
+      "stroke-width": Math.max(2, fs / 5), "paint-order": "stroke", "font-family": "inherit" }, g);
+    t.textContent = seat.name;
+  });
+  if (n > 1) for (let i = 0; i < n; i++) {                   // metal handrails between seats
+    const [x, y] = pt(i * seg, R), [hx, hy] = pt(i * seg, 50);
+    el("line", { x1: hx, y1: hy, x2: x, y2: y, stroke: "#2b2140", "stroke-width": n > 40 ? 3 : 6, "stroke-linecap": "round" }, rotor);
+  }
+  for (let i = 0; i < 24; i++) {                              // bolts round the rim
+    const [x, y] = pt(i * 15, 229);
+    el("circle", { cx: x, cy: y, r: 3.5, fill: "#2b2140" }, rotor);
+  }
+  setRotation(rotation);
+}
+
+function setRotation(deg) { rotor.setAttribute("transform", `rotate(${deg})`); }
+
+function refresh() {
+  drawWheel();
+  const n = seats.length;
+  $("count").textContent = n === 1 ? "1 rider" : `${n} riders`;
+  $("spinBtn").disabled = n === 0 || spinning;
+  const listed = Logic.parseNames(namesBox.value).length;
+  const msg = $("emptyMsg");
+  if (n === 0) {
+    msg.innerHTML = listed ? "Everyone's had a turn! 🎉<br>Press “Everyone back on”" : "Tap ✏️ Names to add your class";
+    msg.classList.add("show");
+  } else msg.classList.remove("show");
+  $("resetBtn").disabled = !listed || spinning;
+  store.set("seats", seats);
+}
+
+/* ---------- music (all made in the browser, nothing downloaded) ---------- */
+const Music = (() => {
+  let ctx, master;
+  // An original fairground waltz: one entry per quaver, null = hold. 6 quavers per bar.
+  const MELODY = [
+    72,null,67,null,64,67,   72,null,76,null,74,72,   71,null,74,null,79,74,   71,null,67,null,null,null,
+    69,null,72,null,77,76,   74,72,76,null,72,null,   74,null,71,null,67,71,   72,null,null,null,null,null,
+    76,77,79,null,76,null,   72,null,76,null,79,null, 77,76,74,null,71,null,   67,null,71,null,74,null,
+    77,null,76,null,74,null, 72,null,76,null,79,null, 74,null,71,74,77,71,     72,null,null,null,null,null];
+  const CHORDS = [48,48,43,43,41,48,43,48, 48,48,43,43,41,48,43,48];   // root of each bar (C, G, F)
+  const THIRD = { 48: 4, 43: 4, 41: 4 };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  let step = 0, nextTime = 0;
+
+  function init() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain(); master.connect(ctx.destination);
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    master.gain.value = muted ? 0 : 0.5;
+  }
+  function setMuted(m) { if (master) master.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.02); }
+
+  function tone(freq, t, dur, { type = "square", vol = 0.12, attack = 0.01, vibrato = 0, detune = 0 } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq; o.detune.value = detune;
+    if (vibrato) {
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 6; lg.gain.value = vibrato; lfo.connect(lg); lg.connect(o.frequency);
+      lfo.start(t); lfo.stop(t + dur + 0.05);
+    }
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  function start() { init(); step = 0; nextTime = ctx.currentTime + 0.05; }
+
+  // Called every frame while spinning. `speed` 0..1 sets the tempo, so the tune winds down with the ride.
+  function pump(speed) {
+    if (!ctx) return;
+    const quaver = 0.11 / (0.35 + 0.65 * speed);
+    const bend = -60 * (1 - speed);                      // pitch sags a little as it slows, like a wind-up toy
+    while (nextTime < ctx.currentTime + 0.12) {
+      const i = step % MELODY.length;
+      const bar = Math.floor(i / 6), q = i % 6;
+      const note = MELODY[i];
+      if (note !== null) {
+        let len = 1; while (MELODY[(i + len) % MELODY.length] === null && len < 6) len++;
+        tone(hz(note), nextTime, quaver * len * 0.95, { type: "square", vol: 0.07, vibrato: 4, detune: bend });
+        tone(hz(note + 12), nextTime, quaver * len * 0.8, { type: "triangle", vol: 0.05, detune: bend });
+      }
+      if (q % 2 === 0) {                                   // oom-pah-pah
+        const root = CHORDS[bar % CHORDS.length];
+        if (q === 0) tone(hz(root - 12), nextTime, quaver * 1.6, { type: "triangle", vol: 0.22, detune: bend });
+        else {
+          tone(hz(root + 7), nextTime, quaver * 0.9, { type: "square", vol: 0.035, detune: bend });
+          tone(hz(root + 12 + THIRD[root]), nextTime, quaver * 0.9, { type: "square", vol: 0.035, detune: bend });
+        }
+      }
+      step++; nextTime += quaver;
+    }
+  }
+
+  function tick() {
+    if (!ctx) return;
+    tone(1800, ctx.currentTime, 0.03, { type: "square", vol: 0.05, attack: 0.002 });
+  }
+
+  function fanfare() {
+    init();
+    const t = ctx.currentTime + 0.05;
+    [67, 72, 76].forEach((m, k) => tone(hz(m), t + k * 0.12, 0.14, { type: "sawtooth", vol: 0.09 }));
+    [72, 76, 79, 84].forEach(m => tone(hz(m), t + 0.38, 1.4, { type: "sawtooth", vol: 0.06, vibrato: 5 }));
+    tone(hz(48), t + 0.38, 1.4, { type: "triangle", vol: 0.25 });
+    for (let k = 0; k < 12; k++) tone(hz(84 + [0, 4, 7, 12][k % 4]), t + 1.0 + k * 0.07, 0.15, { type: "triangle", vol: 0.05 });
+  }
+
+  return { init, setMuted, start, pump, tick, fanfare };
+})();
+
+/* ---------- spinning ---------- */
+const easeOut = p => 1 - Math.pow(1 - p, 4);
+
+function spin() {
+  if (spinning || seats.length === 0) return;
+  spinning = true; refresh();
+  Music.start();
+  const n = seats.length;
+  const winner = Logic.randomInt(n, randomU32);
+  const turns = 5 + Logic.randomInt(3, randomU32);
+  const offset = Logic.randomInt(1000, randomU32) / 1000 - 0.5;
+  const from = rotation, to = Logic.targetRotation(from, winner, n, turns, offset);
+  const duration = 6500 + Logic.randomInt(1500, randomU32);
+  const t0 = performance.now();
+  let lastSeat = Logic.seatAtPointer(from, n), lastTick = 0;
+  const pointer = $("pointer");
+
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / duration);
+    rotation = from + (to - from) * easeOut(p);
+    setRotation(rotation);
+    if (!muted) Music.pump(Math.pow(1 - p, 2));
+    const s = Logic.seatAtPointer(rotation, n);
+    if (s !== lastSeat && n > 1) {
+      lastSeat = s;
+      if (now - lastTick > 45) {
+        lastTick = now;
+        pointer.classList.remove("flick"); void pointer.offsetWidth; pointer.classList.add("flick");
+        if (!muted && p > 0.5) Music.tick();
+      }
+    }
+    if (p < 1) requestAnimationFrame(frame);
+    else {
+      rotation = ((to % 360) + 360) % 360;
+      setRotation(rotation);
+      store.set("rotation", rotation);
+      setTimeout(() => celebrate(winner), 350);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- celebration ---------- */
+let pendingWinner = null;
+function celebrate(index) {
+  pendingWinner = index;
+  const seat = seats[index];
+  if (!muted) Music.fanfare();
+  $("banner").textContent = "🎉 " + CHEERS[Logic.randomInt(CHEERS.length, randomU32)] + " 🎉";
+  const animal = $("winAnimal");
+  animal.textContent = seat.animal;
+  const nameEl = $("winName");
+  nameEl.innerHTML = "";
+  [...seat.name].forEach((ch, k) => {
+    const s = document.createElement("span");
+    s.textContent = ch === " " ? " " : ch;
+    s.style.animationDelay = (0.9 + k * 0.07) + "s";
+    nameEl.appendChild(s);
+  });
+  $("party").classList.add("show");
+
+  // The animal jumps from its seat (under the pointer) into the middle of the screen.
+  const ptr = $("pointer").getBoundingClientRect();
+  const box = animal.getBoundingClientRect();
+  const dx = ptr.left + ptr.width / 2 - (box.left + box.width / 2);
+  const dy = ptr.bottom + ptr.width - (box.top + box.height / 2);
+  animal.classList.remove("dance");
+  animal.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(.2) rotate(0deg)` },
+    { transform: `translate(${dx * 0.4}px, ${dy * 0.4 - window.innerHeight * 0.35}px) scale(.9) rotate(200deg)`, offset: 0.55 },
+    { transform: "translate(0, 0) scale(1.25) rotate(360deg)", offset: 0.85 },
+    { transform: "translate(0, 0) scale(1) rotate(360deg)" }
+  ], { duration: 1100, easing: "ease-out" }).onfinish = () => animal.classList.add("dance");
+
+  Confetti.burst();
+  setTimeout(() => Confetti.burst(), 900);
+  $("closeParty").focus();
+}
+
+function closeParty() {
+  if (pendingWinner === null) return;
+  $("party").classList.remove("show");
+  Confetti.stop();
+  if ($("removeWinner").checked) seats = Logic.removeSeat(seats, pendingWinner);
+  pendingWinner = null;
+  spinning = false;
+  refresh();
+}
+
+const Confetti = (() => {
+  const cv = $("confetti"), cx = cv.getContext("2d");
+  let bits = [], running = false;
+  const cols = ["#ff5a5f","#ffd23f","#3ec1d3","#8bd346","#a16eff","#ff8fb1","#ffffff"];
+  function size() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+  function burst() {
+    size();
+    const W = cv.width, H = cv.height, d = devicePixelRatio;
+    for (let i = 0; i < 160; i++) {
+      const fromLeft = i % 2 === 0;
+      bits.push({
+        x: fromLeft ? 0 : W, y: H * 0.75,
+        vx: (fromLeft ? 1 : -1) * (6 + Math.random() * 14) * d, vy: -(12 + Math.random() * 16) * d,
+        w: (8 + Math.random() * 8) * d, h: (5 + Math.random() * 6) * d,
+        r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
+        c: cols[i % cols.length], star: Math.random() < 0.15
+      });
+    }
+    if (!running) { running = true; requestAnimationFrame(loop); }
+  }
+  function loop() {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    const d = devicePixelRatio;
+    bits = bits.filter(b => b.y < cv.height + 40 * d);
+    for (const b of bits) {
+      b.vy += 0.45 * d; b.vx *= 0.985; b.vy *= 0.985; b.x += b.vx; b.y += b.vy; b.r += b.vr;
+      cx.save(); cx.translate(b.x, b.y); cx.rotate(b.r); cx.fillStyle = b.c;
+      if (b.star) { cx.font = `${b.w * 2}px sans-serif`; cx.fillText("⭐", -b.w, b.w); }
+      else cx.fillRect(-b.w / 2, -b.h / 2 * Math.abs(Math.cos(b.r * 2)), b.w, b.h * Math.abs(Math.cos(b.r * 2)) + 1);
+      cx.restore();
+    }
+    if (bits.length && running) requestAnimationFrame(loop);
+    else { running = false; cx.clearRect(0, 0, cv.width, cv.height); }
+  }
+  function stop() { bits = []; }
+  return { burst, stop };
+})();
+
+/* ---------- controls ---------- */
+function loadNames() {
+  const names = Logic.parseNames(namesBox.value);
+  store.set("names", namesBox.value);
+  seats = Logic.buildSeats(names, ANIMALS, randomU32);
+  refresh();
+}
+
+$("spinBtn").onclick = () => { Music.init(); spin(); };
+$("loadBtn").onclick = () => { if (spinning) return; loadNames(); $("drawer").classList.remove("open"); };
+$("resetBtn").onclick = () => { if (!spinning) loadNames(); };
+$("drawerToggle").onclick = () => { $("drawer").classList.toggle("open"); if ($("drawer").classList.contains("open")) namesBox.focus(); };
+$("closeDrawer").onclick = () => $("drawer").classList.remove("open");
+$("closeParty").onclick = closeParty;
+$("party").onclick = e => { if (e.target === $("party")) closeParty(); };
+namesBox.oninput = () => store.set("names", namesBox.value);
+$("removeWinner").onchange = e => store.set("removeWinner", e.target.checked);
+function showMute() { $("muteBtn").textContent = muted ? "🔇" : "🔊"; }
+$("muteBtn").onclick = () => { muted = !muted; store.set("muted", muted); Music.init(); Music.setMuted(muted); showMute(); };
+$("fullBtn").onclick = () => {
+  try { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); p?.catch?.(() => {}); } catch {}
+};
+document.addEventListener("keydown", e => {
+  if (e.target === namesBox) return;
+  if (e.key === "Escape" || ((e.key === "Enter" || e.key === " ") && $("party").classList.contains("show"))) { e.preventDefault(); closeParty(); }
+  else if (e.key === " " || e.key === "Enter") { if (document.activeElement?.tagName === "BUTTON" && e.key === "Enter") return; e.preventDefault(); Music.init(); spin(); }
+});
+
+showMute();
+if (seats.length === 0 && Logic.parseNames(namesBox.value).length === 0) $("drawer").classList.add("open");
+refresh();
+</script>
+</body>
+</html>
