@@ -1,0 +1,13 @@
+// Cloudflare Workers settings: serve the files in public/ as a static site (no Worker code),
+// at roundabout.jameshouse.app. Same set-up as baggybra.
+{
+  "name": "spinthewheel",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "roundabout.jameshouse.app", "custom_domain": true }
+  ]
+}

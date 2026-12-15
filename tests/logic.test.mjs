@@ -1,9 +1,9 @@
-// Tests for the pure logic block in index.html. Run with: node --test tests/*.test.mjs
+// Tests for the pure logic block in public/index.html. Run with: node --test tests/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const block = html.split("/* LOGIC START")[1].split("/* LOGIC END */")[0].replace(/^[^\n]*\n/, "");
 const Logic = new Function(block + "\nreturn Logic;")();
 
