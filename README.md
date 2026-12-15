@@ -38,6 +38,10 @@ A Cloudflare Worker with static assets (no Worker code) serves `public/` at roun
 CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npx wrangler@4 deploy
 ```
 
+## Privacy
+
+Class lists stay in the browser (`localStorage`); they are never sent anywhere. Visits are counted by Cloudflare Web Analytics, which Cloudflare adds to the page for all of jameshouse.app: no cookies and no personal data, page loads only (not spins).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
